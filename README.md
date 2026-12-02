@@ -5,6 +5,8 @@
 
 > A Tampermonkey userscript for **Google Search AI Mode (`udm=50` / `/aimode`)** that extracts multi-turn user prompts into a floating, translucent, hover-expandable Table of Contents (TOC) on the right side, with numbered prompt bubble highlights.
 
+![Google AI Mode Prompt TOC 效果預覽](./Google-ai-mode-toc.png)
+
 ---
 
 ## ✨ 功能特色 (Features)
