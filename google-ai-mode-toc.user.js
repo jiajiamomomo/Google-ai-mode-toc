@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google 搜尋 AI 模式 - 使用者提問右側跳轉列表
 // @namespace    https://tampermonkey.net/
-// @version      2.1.1
+// @version      2.1.2
 // @license      MIT
 // @description  專為 Google 搜尋 AI 模式 (udm=50 / /aimode) 打造：自動擷取多輪使用者提問、右側半透明跳轉目錄 (支援 繁中/简中/EN 切換與透明度調整)、常駐提問泡泡高亮框線與流水號、視覺化點擊校準
 // @author       Antigravity
@@ -92,6 +92,8 @@
             opacityTitle: '調整面板背景透明度',
             latestBtn: '⬇ 最新',
             latestTitle: '跳至最新一輪提問',
+            prevTitle: '跳至上一則提問',
+            nextTitle: '跳至下一則提問',
             modeAuto: '模式：自動偵測',
             modeCustom: (sel) => `自訂：${sel}`,
             modeLearned: (sel) => `自動學習：${sel}`,
@@ -121,6 +123,8 @@
             opacityTitle: '调整面板背景透明度',
             latestBtn: '⬇ 最新',
             latestTitle: '跳至最新一轮提问',
+            prevTitle: '跳至上一条提问',
+            nextTitle: '跳至下一条提问',
             modeAuto: '模式：自动检测',
             modeCustom: (sel) => `自定义：${sel}`,
             modeLearned: (sel) => `自动学习：${sel}`,
@@ -150,6 +154,8 @@
             opacityTitle: 'Adjust panel background opacity',
             latestBtn: '⬇ Latest',
             latestTitle: 'Jump to latest prompt',
+            prevTitle: 'Previous prompt',
+            nextTitle: 'Next prompt',
             modeAuto: 'Mode: Auto',
             modeCustom: (sel) => `Custom: ${sel}`,
             modeLearned: (sel) => `Learned: ${sel}`,
@@ -810,6 +816,18 @@
         }, 1600);
 
         setActiveTurn(turn.index);
+        scrollTocListToActive(turn.index);
+    }
+
+    function jumpRelativeTurn(delta) {
+        if (!state.turns.length) return;
+        if (!state.activeTurnIndex || state.activeTurnIndex < 1 || state.activeTurnIndex > state.turns.length) {
+            updateActiveTurnOnScroll();
+        }
+        const current = state.activeTurnIndex || 1;
+        const targetIndex = Math.min(state.turns.length, Math.max(1, current + delta));
+        const targetTurn = state.turns.find((t) => t.index === targetIndex) || state.turns[targetIndex - 1];
+        if (targetTurn) jumpToTurn(targetTurn);
     }
 
     // 根據目前可視區域頂部 150px 基準線，自動將右側對應的提問項目標記為 active
@@ -829,6 +847,26 @@
         state.refs.list.querySelectorAll('.toc-item').forEach((item) => {
             item.classList.toggle('active', Number(item.dataset.index) === index);
         });
+    }
+
+    function scrollTocListToActive(index, behavior = 'smooth') {
+        const listEl = state.refs.list;
+        if (!listEl) return;
+        const activeItem = listEl.querySelector(`.toc-item[data-index="${index}"]`);
+        if (!activeItem) return;
+        const listRect = listEl.getBoundingClientRect();
+        const itemRect = activeItem.getBoundingClientRect();
+        if (itemRect.top < listRect.top) {
+            listEl.scrollTo({
+                top: listEl.scrollTop + (itemRect.top - listRect.top) - 6,
+                behavior,
+            });
+        } else if (itemRect.bottom > listRect.bottom) {
+            listEl.scrollTo({
+                top: listEl.scrollTop + (itemRect.bottom - listRect.bottom) + 6,
+                behavior,
+            });
+        }
     }
 
     // =========================================================================
@@ -1012,8 +1050,9 @@
         .panel.dark .toc-item.active .turn-num, .panel.dark .toc-item.active .turn-text { color: #ffffff; }
         .turn-text { font-size: 12.5px; line-height: 1.45; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
         .empty-msg { padding: 18px 12px; text-align: center; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
-        .footer { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; border-top: 1px solid var(--border); background: var(--bg-subtle); font-size: 11px; color: var(--text-muted); }
-        .selector-tag { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 12px; border-top: 1px solid var(--border); background: var(--bg-subtle); font-size: 11px; color: var(--text-muted); }
+        .footer-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+        .selector-tag { max-width: 145px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     `;
 
     function ensureUIMounted() {
@@ -1080,6 +1119,16 @@
         const statusBanner = h('div', { className: 'status-banner' });
         const listEl = h('ul', { className: 'toc-list' });
         const modeLabel = h('span', { className: 'selector-tag' }, t('modeAuto'));
+        const prevTurnBtn = h('button', {
+            className: 'icon-btn',
+            title: t('prevTitle'),
+            onClick: () => jumpRelativeTurn(-1),
+        }, '↑');
+        const nextTurnBtn = h('button', {
+            className: 'icon-btn',
+            title: t('nextTitle'),
+            onClick: () => jumpRelativeTurn(1),
+        }, '↓');
         const jumpBottomBtn = h('button', {
             className: 'icon-btn',
             title: t('latestTitle'),
@@ -1092,7 +1141,7 @@
             headerEl,
             h('div', { className: 'toolbar' }, searchInput, h('div', { className: 'tool-row' }, pickBtn, resetBtn, opacityWrap)),
             statusBanner,
-            h('div', { className: 'body-wrap' }, listEl, h('div', { className: 'footer' }, modeLabel, jumpBottomBtn))
+            h('div', { className: 'body-wrap' }, listEl, h('div', { className: 'footer' }, modeLabel, h('div', { className: 'footer-actions' }, prevTurnBtn, nextTurnBtn, jumpBottomBtn)))
         );
 
         shadow.append(h('style', {}, SHADOW_CSS), panelEl);
@@ -1116,6 +1165,8 @@
             statusBanner,
             list: listEl,
             modeLabel,
+            prevTurnBtn,
+            nextTurnBtn,
             jumpBottomBtn,
         };
 
@@ -1158,6 +1209,8 @@
         state.refs.opacityLabel.textContent = t('opacityLabel');
         state.refs.opacityWrap.title = t('opacityTitle');
         state.refs.opacitySlider.title = t('opacityTitle');
+        state.refs.prevTurnBtn.title = t('prevTitle');
+        state.refs.nextTurnBtn.title = t('nextTitle');
         state.refs.jumpBottomBtn.textContent = t('latestBtn');
         state.refs.jumpBottomBtn.title = t('latestTitle');
         if (state.pickingMode && state.refs.statusBanner) {
@@ -1166,9 +1219,16 @@
     }
 
     function toggleCollapsed(force) {
+        const wasCollapsed = state.collapsed;
         state.collapsed = typeof force === 'boolean' ? force : !state.collapsed;
         store.set(STORAGE_KEYS.COLLAPSED, state.collapsed);
         if (state.refs.panel) state.refs.panel.classList.toggle('collapsed', state.collapsed);
+        if (wasCollapsed && !state.collapsed) {
+            updateActiveTurnOnScroll();
+            requestAnimationFrame(() => {
+                if (state.activeTurnIndex) scrollTocListToActive(state.activeTurnIndex, 'auto');
+            });
+        }
     }
 
     function syncThemeAndPosition() {
